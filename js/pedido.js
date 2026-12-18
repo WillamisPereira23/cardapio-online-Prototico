@@ -97,7 +97,7 @@ function render(p) {
     </div>
 
     <div class="linha-btns" style="justify-content:stretch">
-      ${zap ? `<a class="btn btn-ok" style="flex:1" target="_blank" rel="noopener" href="https://wa.me/55${zap}?text=${encodeURIComponent(`Olá! Sobre o meu pedido #${p.numero}`)}"><i class="ti ti-brand-whatsapp"></i>Falar com a loja</a>` : ""}
+      ${zap ? `<a class="btn btn-ok" style="flex:1" target="_blank" rel="noopener" href="https://wa.me/55${zap}?text=${encodeURIComponent(`Olá! Sobre o meu pedido ${p.numero}`)}"><i class="ti ti-brand-whatsapp"></i>Falar com a loja</a>` : ""}
       <a class="btn btn-pri" style="flex:1" href="/"><i class="ti ti-tools-kitchen-2"></i>Voltar ao cardápio</a>
     </div>`;
 
