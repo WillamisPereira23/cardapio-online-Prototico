@@ -109,8 +109,8 @@ function verificarNovidades() {
     if (!vistos.has(p.id)) {
       vistos.add(p.id);
       if (!primeiraCarga) {
-        notificar(`Novo pedido #${p.numero}`, `${p.cliente?.nome || ''} · ${p.tipo === 'mesa' ? 'Mesa ' + p.mesa : p.tipo}`);
-        toast(`Novo pedido #${p.numero}`);
+        notificar(`Novo pedido ${p.numero}`, `${p.cliente?.nome || ''} · ${p.tipo === 'mesa' ? 'Mesa ' + p.mesa : p.tipo}`);
+        toast(`Novo pedido ${p.numero}`);
         if (impressaoAutomatica() && conectada()) import('./acoes.js').then(m => m.imprimir(p));
       }
     }

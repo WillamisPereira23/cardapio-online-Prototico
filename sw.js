@@ -1,6 +1,6 @@
 // Service Worker: app abre rápido e funciona com internet instável.
 // Ao publicar uma nova versão, aumente o número abaixo para forçar a atualização.
-const VERSAO = "co-v12";
+const VERSAO = "co-v13";
 const ESSENCIAIS = [
   "/",
   "/index.html",

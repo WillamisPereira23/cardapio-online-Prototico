@@ -46,7 +46,7 @@ async function contabilizar(p) {
 
 export async function cancelar(p, motivo) {
   await mudarStatus(p, 'cancelado', { motivoCancelamento: motivo || '' });
-  toast(`Pedido #${p.numero} cancelado`);
+  toast(`Pedido ${p.numero} cancelado`);
 }
 
 export function enderecoTexto(e) {
@@ -75,7 +75,7 @@ function imprimirNavegador(p) {
   const c = store.cfg;
   const w = window.open('', '_blank', 'width=380,height=640');
   if (!w) { toast('Permita pop-ups para imprimir', 'erro'); return; }
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Pedido #${p.numero}</title>
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Pedido ${p.numero}</title>
   <style>
     @page { margin: 0; size: 80mm auto; }
     body { font-family: 'Courier New', monospace; font-size: 12px; width: 72mm; margin: 4mm; color: #000; }
@@ -87,7 +87,7 @@ function imprimirNavegador(p) {
   </style></head><body>
   <h1>${esc(c.nome)}</h1>
   <div class="c">${dataHoraBR(p.criadoEm)}</div><hr>
-  <div class="c g">PEDIDO #${p.numero}</div>
+  <div class="c g">PEDIDO ${p.numero}</div>
   <div class="c"><b>${esc(TIPOS[p.tipo].toUpperCase())}${p.mesa ? ' ' + esc(p.mesa) : ''}</b></div><hr>
   ${p.cliente?.nome ? `<div>Cliente: ${esc(p.cliente.nome)}</div>` : ''}
   ${p.cliente?.telefone ? `<div>Tel: ${esc(mascaraTelefone(p.cliente.telefone))}</div>` : ''}

@@ -41,7 +41,7 @@ export function render(el) {
     const ativo = !['entregue', 'cancelado'].includes(p.status);
     const prox = proximoStatus(p);
     return `<div class="ped ${p.status === 'novo' ? 'novo' : ''}" data-id="${p.id}">
-      <div class="ped-cab"><strong>#${p.numero}</strong>
+      <div class="ped-cab"><strong>${p.numero}</strong>
         <span class="badge ${p.tipo === 'mesa' ? 'badge-info' : p.tipo === 'delivery' ? 'badge-pri' : ''}">${TIPOS[p.tipo]}${p.mesa ? ' ' + esc(p.mesa) : ''}</span>
         <span class="ped-tempo ${ativo && min > 40 ? 'atraso' : ''}">${ativo ? tempoDesde(p.criadoEm) : horaBR(p.criadoEm)}</span>
       </div>
@@ -87,7 +87,7 @@ export function detalhe(id) {
     const ativo = !['entregue', 'cancelado'].includes(p.status);
     const tel = soDigitos(p.cliente?.telefone);
     m.el.querySelector('#det').innerHTML = `
-      <h2>Pedido #${p.numero} ${statusBadge(p.status)}</h2>
+      <h2>Pedido ${p.numero} ${statusBadge(p.status)}</h2>
       <div class="det-grade">
         <div><small>Tipo</small>${TIPOS[p.tipo]}${p.mesa ? ' ' + esc(p.mesa) : ''}</div>
         <div><small>Recebido</small>${dataHoraBR(p.criadoEm)}</div>
@@ -120,7 +120,7 @@ export function detalhe(id) {
       if (prox === 'entregue') m.fechar();
     });
     el.querySelector('[data-cancelar]')?.addEventListener('click', () => {
-      const c = modal(`<h2>Cancelar pedido #${p.numero}</h2>
+      const c = modal(`<h2>Cancelar pedido ${p.numero}</h2>
         <label class="campo"><span>Motivo (o cliente verá esta mensagem)</span>
         <select id="mot"><option>Produto em falta</option><option>Fora da área de entrega</option><option>Loja fechando</option><option>Solicitado pelo cliente</option><option>Outro</option></select></label>
         <div class="linha-btns"><button class="btn" data-n>Voltar</button><button class="btn btn-perigo" data-s>Cancelar pedido</button></div>`, { classe: 'modal-p' });

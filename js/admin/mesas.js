@@ -81,7 +81,7 @@ export function render(el) {
       mod.el.querySelector('#ct').innerHTML = `
         <h2>Mesa ${esc(m.numero)}</h2>
         ${ps.length ? `<table class="tabela">${ps.map(p => `
-          <tr data-ped="${p.id}" style="cursor:pointer"><td>#${p.numero} · ${p.itens.map(i => `${i.qtd}× ${esc(i.nome)}`).join(', ')}</td>
+          <tr data-ped="${p.id}" style="cursor:pointer"><td>${p.numero} · ${p.itens.map(i => `${i.qtd}× ${esc(i.nome)}`).join(', ')}</td>
           <td>${statusBadge(p.status)}</td><td class="num">${moeda(p.total)}</td></tr>`).join('')}
           <tr><td colspan="2"><strong>Total da mesa</strong></td><td class="num"><strong>${moeda(total)}</strong></td></tr></table>
           ${m.contaPagamento ? `<p style="margin-top:10px;color:var(--txt2)">Cliente vai pagar com ${esc(PAGAMENTOS[m.contaPagamento.forma] || '')}${m.contaPagamento.troco ? ` · troco para ${moeda(m.contaPagamento.troco)}` : ''}</p>` : ''}

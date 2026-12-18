@@ -96,7 +96,7 @@ function montar(p, cfg) {
 
   alinhar(1); negrito(true); lin(cfg.nome); negrito(false);
   lin(dataHoraBR(p.criadoEm)); sep();
-  grande(true); lin(`PEDIDO #${p.numero}`); grande(false);
+  grande(true); lin(`PEDIDO ${p.numero}`); grande(false);
   negrito(true); lin(`${TIPOS[p.tipo] || p.tipo}${p.mesa ? ' ' + p.mesa : ''}`.toUpperCase()); negrito(false);
   alinhar(0); sep();
   if (p.cliente?.nome) lin(`Cliente: ${p.cliente.nome}`);
