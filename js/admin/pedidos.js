@@ -1,6 +1,6 @@
 // Pedidos em tempo real (kanban): aceitar, avançar status, cancelar, imprimir.
 import { store, onStore } from './app.js';
-import { proximoStatus, rotuloAcao, mudarStatus, cancelar, imprimir, enderecoTexto, pagamentoTexto, statusBadge } from './acoes.js';
+import { proximoStatus, podeAvancar, ehMotoboy, rotuloAcao, mudarStatus, cancelar, imprimir, enderecoTexto, pagamentoTexto, statusBadge } from './acoes.js';
 import { moeda, esc, TIPOS, tempoDesde, dataHoraBR, horaBR, mascaraTelefone, modal, inicioDoDia, soDigitos } from '../utils.js';
 
 const COLUNAS = [
@@ -11,9 +11,9 @@ const COLUNAS = [
 ];
 
 export function render(el) {
-  let filtro = 'todos';
+  let filtro = ehMotoboy() ? 'delivery' : 'todos';
   el.innerHTML = `
-    <div class="barra-acoes">
+    <div class="barra-acoes" ${ehMotoboy() ? 'style="display:none"' : ''}>
       <div class="opcoes" id="filtro-tipo">
         ${[['todos', 'Todos'], ['delivery', 'Delivery'], ['retirada', 'Retirada'], ['mesa', 'Mesa']].map(([v, n], i) =>
           `<label class="opcao"><input type="radio" name="ft" value="${v}" ${i === 0 ? 'checked' : ''}><span>${n}</span></label>`).join('')}
@@ -39,7 +39,7 @@ export function render(el) {
   function cartao(p) {
     const min = (Date.now() - p.criadoEm) / 60000;
     const ativo = !['entregue', 'cancelado'].includes(p.status);
-    const prox = proximoStatus(p);
+    const prox = podeAvancar(p, proximoStatus(p)) ? proximoStatus(p) : null;
     return `<div class="ped ${p.status === 'novo' ? 'novo' : ''}" data-id="${p.id}">
       <div class="ped-cab"><strong>${p.numero}</strong>
         <span class="badge ${p.tipo === 'mesa' ? 'badge-info' : p.tipo === 'delivery' ? 'badge-pri' : ''}">${TIPOS[p.tipo]}${p.mesa ? ' ' + esc(p.mesa) : ''}</span>
@@ -83,7 +83,7 @@ export function detalhe(id) {
   const desenhar = () => {
     const p = store.pedidos.find(x => x.id === id);
     if (!p) return;
-    const prox = proximoStatus(p);
+    const prox = podeAvancar(p, proximoStatus(p)) ? proximoStatus(p) : null;
     const ativo = !['entregue', 'cancelado'].includes(p.status);
     const tel = soDigitos(p.cliente?.telefone);
     m.el.querySelector('#det').innerHTML = `
@@ -109,7 +109,7 @@ export function detalhe(id) {
         <tr><td><strong>Total</strong></td><td class="num"><strong>${moeda(p.total)}</strong></td></tr>
       </table>
       <div class="linha-btns">
-        ${ativo ? '<button class="btn btn-ghost" data-cancelar style="color:var(--danger);margin-right:auto"><i class="ti ti-x"></i>Cancelar pedido</button>' : ''}
+        ${ativo && !ehMotoboy() ? '<button class="btn btn-ghost" data-cancelar style="color:var(--danger);margin-right:auto"><i class="ti ti-x"></i>Cancelar pedido</button>' : ''}
         <button class="btn" data-imprimir><i class="ti ti-printer"></i>Imprimir</button>
         ${ativo && prox ? `<button class="btn btn-pri" data-prox>${rotuloAcao[prox]}</button>` : ''}
       </div>`;

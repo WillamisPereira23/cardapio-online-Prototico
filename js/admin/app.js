@@ -19,7 +19,7 @@ export const salvarConfig = dados => db.set('config', 'loja', dados, true);
 /* ================= Rotas ================= */
 const ROTAS = {
   dashboard: { nome: 'Dashboard', icone: 'ti-layout-dashboard', perfis: ['dono'], mod: () => import('./dashboard.js') },
-  pedidos: { nome: 'Pedidos', icone: 'ti-receipt', perfis: ['dono', 'atendente'], mod: () => import('./pedidos.js'), cont: () => store.pedidos.filter(p => p.status === 'novo').length },
+  pedidos: { nome: 'Pedidos', icone: 'ti-receipt', perfis: ['dono', 'atendente', 'motoboy'], mod: () => import('./pedidos.js'), cont: () => store.pedidos.filter(p => p.status === 'novo').length },
   mesas: { nome: 'Mesas e QR Code', icone: 'ti-armchair', perfis: ['dono', 'atendente'], mod: () => import('./mesas.js'), cont: () => store.mesas.filter(m => m.chamado).length },
   cardapio: { nome: 'Cardápio', icone: 'ti-tools-kitchen-2', perfis: ['dono', 'atendente'], mod: () => import('./cardapio.js') },
   cupons: { nome: 'Cupons', icone: 'ti-discount-2', perfis: ['dono'], mod: () => import('./cupons.js') },
@@ -28,9 +28,12 @@ const ROTAS = {
   entrega: { nome: 'Entrega', icone: 'ti-motorbike', perfis: ['dono'], mod: () => import('./entrega.js') },
   loja: { nome: 'Configurações', icone: 'ti-settings', perfis: ['dono'], mod: () => import('./loja.js') }
 };
-export const ABAS_PAINEL = Object.entries(ROTAS).map(([k, r]) => [k, r.nome, r.perfis.includes('atendente')]);
-// Dono vê tudo; atendente vê as abas liberadas no cadastro (sem lista, usa o padrão: Pedidos, Mesas e Cardápio)
-const podeVer = (k, r) => store.user?.perfil === 'dono' || (Array.isArray(store.user?.abas) ? store.user.abas.includes(k) : r.perfis.includes(store.user?.perfil));
+// [chave, nome, perfis que já vêm com a aba marcada no cadastro]
+export const ABAS_PAINEL = Object.entries(ROTAS).map(([k, r]) => [k, r.nome, r.perfis]);
+export const NOME_PERFIL = { dono: 'Dono', atendente: 'Atendente', motoboy: 'Motoboy' };
+// Dono vê tudo; atendente e motoboy veem as abas liberadas no cadastro (sem lista, usa o padrão: Pedidos, Mesas e Cardápio)
+// Motoboy nunca passa das abas do perfil dele (só Pedidos), mesmo que alguma outra tenha sido liberada
+const podeVer = (k, r) => store.user?.perfil === 'dono' || (store.user?.perfil === 'motoboy' ? r.perfis.includes('motoboy') : (Array.isArray(store.user?.abas) ? store.user.abas.includes(k) : r.perfis.includes(store.user?.perfil)));
 const permitidas = () => Object.entries(ROTAS).filter(([k, r]) => podeVer(k, r));
 
 function renderMenu() {
@@ -103,7 +106,12 @@ export function cadastrarClientes() {
 }
 
 function verificarNovidades() {
-  cadastrarClientes();
+  if (store.user?.perfil !== 'motoboy') {
+    cadastrarClientes();
+    // Entregas finalizadas pelo motoboy: pontos, cliente e cupom são contabilizados aqui (dono/atendente)
+    const pendentes = store.pedidos.filter(p => p.status === 'entregue' && !p.contabilizado);
+    if (pendentes.length) import('./acoes.js').then(m => pendentes.forEach(m.contabilizar));
+  }
   const novos = store.pedidos.filter(p => p.status === 'novo');
   for (const p of novos) {
     if (!vistos.has(p.id)) {
@@ -141,7 +149,8 @@ function iniciarPainel(u) {
   store.user = u;
   $('#tela-login').classList.add('oculto');
   $('#app').classList.remove('oculto');
-  $('#lat-user').textContent = `${u.nome || u.email} · ${u.perfil === 'dono' ? 'Dono' : 'Atendente'}`;
+  $('#lat-user').textContent = `${u.nome || u.email} · ${NOME_PERFIL[u.perfil] || 'Atendente'}`;
+  $('#sw-loja').disabled = u.perfil === 'motoboy'; // motoboy vê se a loja está aberta, mas não pausa
 
   db.watchDoc('config', 'loja', d => {
     store.cfg = mesclarConfig(d);

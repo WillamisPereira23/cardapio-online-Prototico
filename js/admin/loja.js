@@ -2,7 +2,7 @@
 import { db, auth } from '../db.js';
 import { DEMO } from '../config.js';
 import { semear } from '../seed.js';
-import { store, onStore, salvarConfig, ABAS_PAINEL } from './app.js';
+import { store, onStore, salvarConfig, ABAS_PAINEL, NOME_PERFIL } from './app.js';
 import * as imp from './impressora.js';
 import { qrDataURL } from './mesas.js';
 import { esc, DIAS, PAGAMENTOS, statusLoja, aplicarTema, comprimirImagem, toast, modal, confirmar } from '../utils.js';
@@ -247,7 +247,7 @@ export function render(el) {
       const tb = area().querySelector('#tb-eq');
       if (!tb) return;
       tb.innerHTML = l.map(u => `<tr><td><strong>${esc(u.nome)}</strong>${u.id === store.user.uid ? ' <span class="badge">você</span>' : ''}</td><td>${esc(u.email)}</td>
-        <td><span class="badge ${u.perfil === 'dono' ? 'badge-pri' : ''}">${u.perfil === 'dono' ? 'Dono' : 'Atendente'}</span></td>
+        <td><span class="badge ${u.perfil === 'dono' ? 'badge-pri' : ''}">${NOME_PERFIL[u.perfil] || 'Atendente'}</span></td>
         <td class="acoes">${u.id !== store.user.uid ? `<button class="btn btn-ghost btn-s" data-rem="${u.id}" style="color:var(--danger)">Remover acesso</button>` : ''}</td></tr>`).join('');
       tb.querySelectorAll('[data-rem]').forEach(b => b.onclick = async () => {
         const u = l.find(x => x.id === b.dataset.rem);
@@ -260,19 +260,24 @@ export function render(el) {
       <label class="campo"><span>Nome</span><input name="nome" required></label>
       <label class="campo"><span>E-mail</span><input name="email" type="email" required></label>
       <label class="campo"><span>Senha inicial</span><input name="senha" type="text" minlength="6" required><small>Mínimo 6 caracteres. A pessoa pode trocar em “Esqueci a senha”.</small></label>
-      <label class="campo"><span>Perfil</span><select name="perfil"><option value="atendente">Atendente</option><option value="dono">Dono (acesso total)</option></select></label>
+      <label class="campo"><span>Perfil</span><select name="perfil"><option value="atendente">Atendente</option><option value="motoboy">Motoboy</option><option value="dono">Dono (acesso total)</option></select></label>
+      <p id="eq-motoboy" hidden style="color:var(--txt2);font-size:14px;margin:4px 0 12px"><i class="ti ti-motorbike"></i> O motoboy só vê os pedidos de delivery e só pode marcar “Saiu para entrega” e “Finalizado”.</p>
       <div id="eq-abas"><span class="rotulo">Abas que esta pessoa pode acessar</span>
-        ${ABAS_PAINEL.map(([k, n, padrao]) => `<div class="linha-cfg"><strong>${n}</strong><label class="switch"><input type="checkbox" data-aba-perm="${k}" ${padrao ? 'checked' : ''}><i></i></label></div>`).join('')}</div>
+        ${ABAS_PAINEL.map(([k, n, perfis]) => `<div class="linha-cfg"><strong>${n}</strong><label class="switch"><input type="checkbox" data-aba-perm="${k}" ${perfis.includes('atendente') ? 'checked' : ''}><i></i></label></div>`).join('')}</div>
       <p class="msg-erro" id="eq-erro"></p>
       <div class="linha-btns"><button type="button" class="btn" data-c>Cancelar</button><button class="btn btn-pri">Adicionar</button></div></form>`, { classe: 'modal-p' });
     const f = m.el.querySelector('form');
     m.el.querySelector('[data-c]').onclick = m.fechar;
     const boxAbas = m.el.querySelector('#eq-abas');
-    f.perfil.onchange = () => { boxAbas.hidden = f.perfil.value === 'dono'; };
+    f.perfil.onchange = () => {
+      // Só o atendente escolhe abas; o motoboy tem acesso fixo (Pedidos de delivery)
+      boxAbas.hidden = f.perfil.value !== 'atendente';
+      m.el.querySelector('#eq-motoboy').hidden = f.perfil.value !== 'motoboy';
+    };
     f.onsubmit = async ev => {
       ev.preventDefault();
       if (!f.nome.value.trim() || !/\S+@\S+\.\S+/.test(f.email.value) || f.senha.value.length < 6) { m.el.querySelector('#eq-erro').textContent = 'Preencha nome, e-mail válido e senha com 6+ caracteres.'; return; }
-      const abas = [...m.el.querySelectorAll('[data-aba-perm]:checked')].map(i => i.dataset.abaPerm);
+      const abas = f.perfil.value === 'motoboy' ? ['pedidos'] : [...m.el.querySelectorAll('[data-aba-perm]:checked')].map(i => i.dataset.abaPerm);
       if (f.perfil.value === 'atendente' && !abas.length) { m.el.querySelector('#eq-erro').textContent = 'Libere ao menos uma aba.'; return; }
       try {
         await auth.criarMembro(f.nome.value.trim(), f.email.value.trim(), f.senha.value, f.perfil.value, abas);

@@ -17,15 +17,28 @@ export const rotuloAcao = {
   entregue: 'Finalizar'
 };
 
+export const ehMotoboy = () => store.user?.perfil === 'motoboy';
+
+/** Motoboy só leva o delivery: "Em preparo" → "Saiu para entrega" → "Finalizado" (igual às regras do Firestore). */
+export function podeAvancar(p, prox) {
+  if (!ehMotoboy()) return true;
+  return p.tipo === 'delivery' && ((p.status === 'preparo' && prox === 'entrega') || (p.status === 'entrega' && prox === 'entregue'));
+}
+
 export async function mudarStatus(p, status, extra = {}) {
   const historico = [...(p.historico || []), { status, em: Date.now() }];
   await db.update('pedidos', p.id, { status, historico, ...extra });
-  if (status === 'entregue') await contabilizar(p);
+  // O motoboy não tem acesso a fidelidade/clientes/cupons: o painel do dono ou atendente contabiliza sozinho
+  if (status === 'entregue' && !ehMotoboy()) await contabilizar(p);
 }
 
 /** Ao finalizar: soma ponto de fidelidade, atualiza cadastro do cliente e conta uso do cupom (uma única vez). */
-async function contabilizar(p) {
-  if (p.contabilizado) return;
+const contabilizando = new Set();
+export async function contabilizar(p) {
+  if (p.contabilizado || contabilizando.has(p.id) || ehMotoboy()) return;
+  contabilizando.add(p.id);
+  // Marca primeiro: as regras só aceitam uma marcação por pedido, então dois painéis abertos não somam em dobro
+  try { await db.update('pedidos', p.id, { contabilizado: true, contabilizadoEm: Date.now() }); } catch { return; }
   const tel = p.cliente?.telefone;
   try {
     if (tel) {
@@ -38,7 +51,6 @@ async function contabilizar(p) {
       }, true);
     }
     if (p.cupom) await db.update('cupons', p.cupom, { usos: inc(1) }).catch(() => {});
-    await db.update('pedidos', p.id, { contabilizado: true });
   } catch (e) {
     console.error('Falha ao contabilizar pedido', e);
   }

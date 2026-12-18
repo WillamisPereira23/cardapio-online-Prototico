@@ -11,46 +11,63 @@ service cloud.firestore {
     function superadmin() { return logado() && request.auth.token.email.lower() == 'willamis.dev@gmail.com'; }
     function equipe() { return superadmin() || (logado() && exists(/databases/$(database)/documents/equipe/$(request.auth.uid))); }
     function dono() { return superadmin() || (equipe() && get(/databases/$(database)/documents/equipe/$(request.auth.uid)).data.perfil == 'dono'); }
+    // Motoboy: está na equipe, mas só pode mudar o status das entregas (ver /pedidos abaixo).
+    function motoboy() { return !superadmin() && equipe() && get(/databases/$(database)/documents/equipe/$(request.auth.uid)).data.perfil == 'motoboy'; }
+    // Dono e atendente (a equipe sem o motoboy): quem pode alterar cardápio, mesas, clientes etc.
+    function staff() { return equipe() && !motoboy(); }
     function soMudou(campos) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos); }
 
     // Configuração da loja: pública para leitura, só o dono altera
     match /config/{doc} {
       allow read: if true;
       allow write: if dono();
-      allow update: if equipe() && soMudou(['pausado']); // atendente pode pausar/reabrir a loja
+      allow update: if staff() && soMudou(['pausado']); // atendente pode pausar/reabrir a loja
     }
 
     // Cardápio público
-    match /categorias/{id} { allow read: if true; allow write: if equipe(); }
-    match /produtos/{id}   { allow read: if true; allow write: if equipe(); }
-    match /adicionais/{id} { allow read: if true; allow write: if equipe(); }
+    match /categorias/{id} { allow read: if true; allow write: if staff(); }
+    match /produtos/{id}   { allow read: if true; allow write: if staff(); }
+    match /adicionais/{id} { allow read: if true; allow write: if staff(); }
     match /bairros/{id}    { allow read: if true; allow write: if dono(); }
 
     // Cupom: o cliente consulta pelo código exato, mas não consegue listar todos
     match /cupons/{codigo} {
       allow get: if true;
       allow list, write: if dono();
-      allow update: if equipe() && soMudou(['usos']);
+      allow update: if staff() && soMudou(['usos']);
     }
 
     // Pontos de fidelidade: consulta pelo telefone exato; só a equipe altera
     match /fidelidade/{tel} {
       allow get: if true;
-      allow list, write: if equipe();
+      allow list, write: if staff();
     }
 
-    // Cadastro de clientes: só a equipe
-    match /clientes/{tel} { allow read, write: if equipe(); }
+    // Cadastro de clientes: só a equipe (sem o motoboy)
+    match /clientes/{tel} { allow read, write: if staff(); }
 
     // Mesas: o cliente só pode chamar o garçom ou pedir a conta
     match /mesas/{id} {
       allow read: if true;
-      allow write: if equipe();
+      allow write: if staff();
       allow update: if soMudou(['chamado', 'chamadoEm', 'contaPagamento'])
                     && request.resource.data.chamado in ['garcom', 'conta'];
     }
 
-    // Pedidos: qualquer um cria (status "novo"); quem tem o link acompanha; só a equipe lista e altera
+    // Pedidos: qualquer um cria (status "novo"); quem tem o link acompanha; só a equipe lista e altera.
+    // Motoboy: só muda o status de pedidos de delivery: "Em preparo" -> "Saiu para entrega" -> "Finalizado".
+    function entregaMotoboy() {
+      let antes = resource.data.status;
+      let depois = request.resource.data.status;
+      return soMudou(['status', 'historico'])
+          && resource.data.tipo == 'delivery'
+          && ((antes == 'preparo' && depois == 'entrega') || (antes == 'entrega' && depois == 'entregue'));
+    }
+    // Pontos e cupom de um pedido entram uma única vez: depois de "contabilizado", ninguém marca de novo.
+    function contabilizaUmaVez() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['contabilizado', 'contabilizadoEm'])
+          || resource.data.get('contabilizado', false) != true;
+    }
     match /pedidos/{id} {
       allow get: if true;
       allow list: if equipe();
@@ -61,14 +78,15 @@ service cloud.firestore {
                     && request.resource.data.total is number
                     && request.resource.data.total >= 0
                     && request.resource.data.criadoEm is number;
-      allow update, delete: if equipe();
+      allow update: if (staff() && contabilizaUmaVez()) || (motoboy() && entregaMotoboy());
+      allow delete: if staff();
     }
 
     // Número sequencial dos pedidos (#1, #2, ...): só pode avançar de 1 em 1
     match /contadores/pedidos {
       allow read: if true;
       allow create: if request.resource.data.n == 1;
-      allow update: if request.resource.data.n == resource.data.n + 1 || equipe();
+      allow update: if request.resource.data.n == resource.data.n + 1 || staff();
     }
 
     // Financeiro: somente o dono
@@ -83,13 +101,13 @@ service cloud.firestore {
           && d.keys().hasAll(['nome', 'email', 'perfil'])
           && d.nome is string && d.nome.size() > 0 && d.nome.size() <= 80
           && d.email is string && d.email.size() <= 120 && d.email.matches('.+@.+\\..+')
-          && d.perfil in ['dono', 'atendente']
+          && d.perfil in ['dono', 'atendente', 'motoboy']
           && (!('abas' in d) || (d.abas is list && d.abas.size() <= 12));
     }
 
     // Equipe: pessoas autorizadas a entrar no painel. O ID do documento é o uid do usuário no Authentication.
     //  - O superadmin (e-mail definido no topo) não precisa estar aqui: ele cadastra os demais.
-    //  - Só o dono/superadmin cria, altera e remove pessoas (e-mail + perfil dono/atendente).
+    //  - Só o dono/superadmin cria, altera e remove pessoas (e-mail + perfil dono/atendente/motoboy).
     //  - Ninguém remove o próprio acesso.
     match /equipe/{uid} {
       allow read: if equipe();

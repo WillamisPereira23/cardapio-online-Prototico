@@ -283,7 +283,7 @@ export const auth = {
 
   /** Cria um membro da equipe sem deslogar o dono (usa uma 2ª instância do Firebase). */
   async criarMembro(nome, email, senha, perfil, abas) {
-    const extra = perfil === 'atendente' && abas ? { abas } : {};
+    const extra = perfil !== 'dono' && abas ? { abas } : {};
     if (DEMO) return db.set('equipe', novoId(), { nome, email, perfil, ...extra, criadoEm: Date.now() });
     const { appM, A } = await firebase();
     const nomeApp = 'cadastro-' + Date.now();
