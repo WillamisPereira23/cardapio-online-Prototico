@@ -186,7 +186,7 @@ Logado como superadmin, vá em **Configurações › Equipe › Adicionar pessoa
 |---|---|
 | **Superadmin / Dono** | Tudo: configurações, cupons, bairros, financeiro, equipe |
 | **Atendente** | Pedidos, mesas, produtos e categorias, clientes, pausar/reabrir a loja |
-| **Motoboy** | Só vê os pedidos de delivery e só muda o status: "Saiu para entrega" e "Finalizado". Pontos de fidelidade e cupom dessas entregas são contabilizados pelo painel do dono/atendente |
+| **Motoboy** | Escaneia o QR Code da comanda de delivery para pegar a entrega (o pedido passa para "Saiu para entrega" em nome dele). Só vê os pedidos que pegou e só pode marcar "Finalizado". Pontos de fidelidade e cupom dessas entregas são contabilizados pelo painel do dono/atendente |
 
 Opcional: em **Configurações › Link e QR do cardápio**, clique em **Carregar dados de exemplo** para começar com um cardápio pronto para editar.
 

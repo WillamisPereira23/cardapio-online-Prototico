@@ -55,13 +55,23 @@ service cloud.firestore {
     }
 
     // Pedidos: qualquer um cria (status "novo"); quem tem o link acompanha; só a equipe lista e altera.
-    // Motoboy: só muda o status de pedidos de delivery: "Em preparo" -> "Saiu para entrega" -> "Finalizado".
-    function entregaMotoboy() {
-      let antes = resource.data.status;
-      let depois = request.resource.data.status;
-      return soMudou(['status', 'historico'])
+    // Motoboy: pega a entrega pelo QR Code da comanda e só ele vê e finaliza esse pedido.
+    // Pegar: pedido de delivery "Em preparo", sem motoboy ainda, e só em nome dele mesmo -> "Saiu para entrega".
+    function pegarEntrega() {
+      return soMudou(['status', 'historico', 'motoboyUid', 'motoboyNome'])
           && resource.data.tipo == 'delivery'
-          && ((antes == 'preparo' && depois == 'entrega') || (antes == 'entrega' && depois == 'entregue'));
+          && !('motoboyUid' in resource.data)
+          && resource.data.status == 'preparo'
+          && request.resource.data.status == 'entrega'
+          && request.resource.data.motoboyUid == request.auth.uid
+          && request.resource.data.motoboyNome is string && request.resource.data.motoboyNome.size() <= 120;
+    }
+    // Finalizar: só o motoboy que pegou, de "Saiu para entrega" -> "Finalizado".
+    function finalizarEntrega() {
+      return soMudou(['status', 'historico'])
+          && resource.data.get('motoboyUid', '') == request.auth.uid
+          && resource.data.status == 'entrega'
+          && request.resource.data.status == 'entregue';
     }
     // Pontos e cupom de um pedido entram uma única vez: depois de "contabilizado", ninguém marca de novo.
     function contabilizaUmaVez() {
@@ -70,7 +80,8 @@ service cloud.firestore {
     }
     match /pedidos/{id} {
       allow get: if true;
-      allow list: if equipe();
+      // Motoboy só lista os pedidos dele (a consulta do painel filtra por motoboyUid)
+      allow list: if staff() || (motoboy() && resource.data.motoboyUid == request.auth.uid);
       allow create: if request.resource.data.status == 'novo'
                     && request.resource.data.itens is list
                     && request.resource.data.itens.size() > 0
@@ -78,7 +89,7 @@ service cloud.firestore {
                     && request.resource.data.total is number
                     && request.resource.data.total >= 0
                     && request.resource.data.criadoEm is number;
-      allow update: if (staff() && contabilizaUmaVez()) || (motoboy() && entregaMotoboy());
+      allow update: if (staff() && contabilizaUmaVez()) || (motoboy() && (pegarEntrega() || finalizarEntrega()));
       allow delete: if staff();
     }
 

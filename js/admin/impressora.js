@@ -79,6 +79,9 @@ async function enviar(bytes) {
   }
 }
 
+/** Link do QR Code impresso na comanda de delivery: o motoboy escaneia e pega a entrega. */
+export const urlPegar = id => `${location.origin}/admin/#/pedidos?pegar=${encodeURIComponent(id)}`;
+
 /* ---------- Comanda ESC/POS ---------- */
 const ESC = 0x1b, GS = 0x1d;
 const semAcento = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\x20-\x7e]/g, '?');
@@ -121,6 +124,18 @@ function montar(p, cfg) {
   const forma = p.pagamento ? (PAGAMENTOS[p.pagamento.forma] || p.pagamento.forma) : (p.tipo === 'mesa' ? 'Na conta da mesa' : '-');
   lin(`Pagamento: ${forma}${p.pagamento?.forma === 'dinheiro' && p.pagamento.troco ? ' - troco para ' + moeda(p.pagamento.troco) : ''}`);
   if (p.obs) { sep(); lin(`OBS: ${p.obs}`); }
+  if (p.tipo === 'delivery' && p.id) {
+    // QR Code nativo ESC/POS (GS ( k): modelo 2, tamanho 6, correção M, grava o link e imprime
+    const dados = [...semAcento(urlPegar(p.id))].map(c => c.charCodeAt(0));
+    const n = dados.length + 3;
+    sep(); alinhar(1); negrito(true); lin('MOTOBOY: ESCANEIE PARA PEGAR'); negrito(false);
+    out.push(GS, 0x28, 0x6b, 4, 0, 0x31, 0x41, 0x32, 0x00);
+    out.push(GS, 0x28, 0x6b, 3, 0, 0x31, 0x43, 6);
+    out.push(GS, 0x28, 0x6b, 3, 0, 0x31, 0x45, 0x31);
+    out.push(GS, 0x28, 0x6b, n & 0xff, n >> 8, 0x31, 0x50, 0x30, ...dados);
+    out.push(GS, 0x28, 0x6b, 3, 0, 0x31, 0x51, 0x30, 0x0a);
+    alinhar(0);
+  }
   sep(); alinhar(1); lin('Obrigado pela preferencia!');
   out.push(0x0a, 0x0a, 0x0a, GS, 0x56, 0x42, 0x00); // avanço e corte (ignorado se não houver guilhotina)
   return new Uint8Array(out);

@@ -1,7 +1,8 @@
 // Pedidos em tempo real (kanban): aceitar, avançar status, cancelar, imprimir.
 import { store, onStore } from './app.js';
-import { proximoStatus, podeAvancar, ehMotoboy, rotuloAcao, mudarStatus, cancelar, imprimir, enderecoTexto, pagamentoTexto, statusBadge } from './acoes.js';
-import { moeda, esc, TIPOS, tempoDesde, dataHoraBR, horaBR, mascaraTelefone, modal, inicioDoDia, soDigitos } from '../utils.js';
+import { proximoStatus, podeAvancar, ehMotoboy, erroEntrega, pegarEntrega, rotuloAcao, mudarStatus, cancelar, imprimir, enderecoTexto, pagamentoTexto, statusBadge } from './acoes.js';
+import { db } from '../db.js';
+import { moeda, esc, TIPOS, tempoDesde, dataHoraBR, horaBR, mascaraTelefone, modal, inicioDoDia, soDigitos, toast } from '../utils.js';
 
 const COLUNAS = [
   ['novo', 'Novos', s => s === 'novo'],
@@ -9,10 +10,19 @@ const COLUNAS = [
   ['pronto', 'Prontos / em entrega', s => s === 'pronto' || s === 'entrega'],
   ['fim', 'Finalizados hoje', s => s === 'entregue' || s === 'cancelado']
 ];
+// O motoboy só recebe os pedidos que ele pegou pelo QR Code
+const COLUNAS_MOTOBOY = [
+  ['pronto', 'Minhas entregas', s => s === 'entrega'],
+  ['fim', 'Entregues hoje', s => s === 'entregue' || s === 'cancelado']
+];
 
 export function render(el) {
   let filtro = ehMotoboy() ? 'delivery' : 'todos';
   el.innerHTML = `
+    ${ehMotoboy() ? `<div class="card" style="display:flex;gap:12px;align-items:center;margin-bottom:16px">
+      <i class="ti ti-qrcode" style="font-size:32px;color:var(--pri)"></i>
+      <div><strong>Para pegar uma entrega, escaneie o QR Code da comanda</strong>
+        <p style="color:var(--txt2);font-size:14px;margin:2px 0 0">Use a câmera do celular. O pedido aparece aqui, só para você.</p></div></div>` : ''}
     <div class="barra-acoes" ${ehMotoboy() ? 'style="display:none"' : ''}>
       <div class="opcoes" id="filtro-tipo">
         ${[['todos', 'Todos'], ['delivery', 'Delivery'], ['retirada', 'Retirada'], ['mesa', 'Mesa']].map(([v, n], i) =>
@@ -26,7 +36,7 @@ export function render(el) {
   function desenhar() {
     const hoje = inicioDoDia();
     const lista = store.pedidos.filter(p => filtro === 'todos' || p.tipo === filtro);
-    el.querySelector('#kanban').innerHTML = COLUNAS.map(([k, nome, f]) => {
+    el.querySelector('#kanban').innerHTML = (ehMotoboy() ? COLUNAS_MOTOBOY : COLUNAS).map(([k, nome, f]) => {
       const ps = lista.filter(p => f(p.status) && (k !== 'fim' || p.criadoEm >= hoje));
       if (k !== 'fim') ps.sort((a, b) => a.criadoEm - b.criadoEm);
       return `<div class="coluna">
@@ -46,6 +56,7 @@ export function render(el) {
         <span class="ped-tempo ${ativo && min > 40 ? 'atraso' : ''}">${ativo ? tempoDesde(p.criadoEm) : horaBR(p.criadoEm)}</span>
       </div>
       <div class="ped-cli">${esc(p.cliente?.nome || '')}${p.endereco ? ` · ${esc(p.endereco.bairro)}` : ''}</div>
+      ${p.motoboyNome && !ehMotoboy() ? `<div class="ped-cli"><i class="ti ti-motorbike"></i> ${esc(p.motoboyNome)}</div>` : ''}
       <ul class="ped-itens">${p.itens.slice(0, 4).map(i => `<li>${i.qtd}× ${esc(i.nome)}</li>`).join('')}${p.itens.length > 4 ? `<li>+ ${p.itens.length - 4} itens</li>` : ''}</ul>
       <div class="ped-rod"><strong>${moeda(p.total)}</strong>
         ${ativo && prox ? `<button class="btn btn-s ${p.status === 'novo' ? 'btn-pri' : ''}" data-avancar="${p.id}">${rotuloAcao[prox]}</button>` : statusBadge(p.status)}
@@ -70,9 +81,46 @@ export function render(el) {
   const parar = onStore(desenhar);
   const relogio = setInterval(desenhar, 30000);
   // abre direto um pedido: #/pedidos?id=...
-  const idHash = new URLSearchParams(location.hash.split('?')[1]).get('id');
+  const params = new URLSearchParams(location.hash.split('?')[1]);
+  const idHash = params.get('id');
   if (idHash) setTimeout(() => detalhe(idHash), 100);
+  // QR Code da comanda: #/pedidos?pegar=...
+  const pegar = params.get('pegar');
+  if (pegar) {
+    history.replaceState(null, '', '#/pedidos'); // recarregar a página não pergunta de novo
+    if (ehMotoboy()) confirmarEntrega(pegar);
+    else setTimeout(() => detalhe(pegar), 300); // dono/atendente: só abre o pedido
+  }
   return () => { parar(); clearInterval(relogio); };
+}
+
+/** Motoboy escaneou o QR: mostra o pedido e pede confirmação antes de pegar a entrega. */
+async function confirmarEntrega(id) {
+  const p = await db.get('pedidos', id).catch(() => null);
+  const erro = erroEntrega(p);
+  if (erro) {
+    const m = modal(`<h2>Não foi possível pegar</h2><p>${esc(erro)}</p><div class="linha-btns"><button class="btn btn-pri" data-ok>Entendi</button></div>`, { classe: 'modal-p' });
+    m.el.querySelector('[data-ok]').onclick = m.fechar;
+    return;
+  }
+  if (p.motoboyUid === store.user.uid) { setTimeout(() => detalhe(id), 300); return; } // já é dele
+  const m = modal(`<h2>Pegar a entrega do pedido ${esc(p.numero)}?</h2>
+    <div class="det-grade">
+      <div><small>Cliente</small>${esc(p.cliente?.nome || '—')}</div>
+      <div><small>Pagamento</small>${esc(pagamentoTexto(p))}</div>
+      ${p.endereco ? `<div style="grid-column:1/-1"><small>Endereço</small>${esc(enderecoTexto(p.endereco))}</div>` : ''}
+      <div><small>Total</small>${moeda(p.total)}</div>
+    </div>
+    <p class="msg-erro" id="peg-erro"></p>
+    <div class="linha-btns"><button class="btn" data-n>Agora não</button><button class="btn btn-pri" data-s><i class="ti ti-motorbike"></i>Pegar e sair para entrega</button></div>`, { classe: 'modal-p' });
+  m.el.querySelector('[data-n]').onclick = m.fechar;
+  m.el.querySelector('[data-s]').onclick = async e => {
+    e.target.disabled = true;
+    const r = await pegarEntrega(id);
+    if (r.erro) { m.el.querySelector('#peg-erro').textContent = r.erro; return; }
+    m.fechar();
+    toast(`Pedido ${r.numero} saiu para entrega com você`);
+  };
 }
 
 export function detalhe(id) {
@@ -93,6 +141,7 @@ export function detalhe(id) {
         <div><small>Recebido</small>${dataHoraBR(p.criadoEm)}</div>
         <div><small>Cliente</small>${esc(p.cliente?.nome || '—')}${tel ? `<br><a href="https://wa.me/55${tel}" target="_blank" rel="noopener">${esc(mascaraTelefone(tel))}</a>` : ''}</div>
         <div><small>Pagamento</small>${esc(pagamentoTexto(p))}</div>
+        ${p.motoboyNome ? `<div><small>Motoboy</small>${esc(p.motoboyNome)}</div>` : ''}
         ${p.endereco ? `<div style="grid-column:1/-1"><small>Endereço</small>${esc(enderecoTexto(p.endereco))}</div>` : ''}
         ${p.obs ? `<div style="grid-column:1/-1"><small>Observação</small>${esc(p.obs)}</div>` : ''}
         ${p.motivoCancelamento ? `<div style="grid-column:1/-1"><small>Motivo do cancelamento</small>${esc(p.motivoCancelamento)}</div>` : ''}

@@ -1,8 +1,8 @@
 // Ações sobre pedidos usadas em Pedidos e Mesas: mudar status, finalizar, cancelar, imprimir.
 import { db, inc } from '../db.js';
 import { store } from './app.js';
-import { conectada, imprimirBluetooth } from './impressora.js';
-import { moeda, esc, STATUS, TIPOS, PAGAMENTOS, fluxoStatus, dataHoraBR, mascaraTelefone, toast } from '../utils.js';
+import { conectada, imprimirBluetooth, urlPegar } from './impressora.js';
+import { moeda, esc, STATUS, TIPOS, PAGAMENTOS, fluxoStatus, dataHoraBR, mascaraTelefone, toast, qrDataURL } from '../utils.js';
 
 export function proximoStatus(p) {
   const f = fluxoStatus(p.tipo);
@@ -19,10 +19,37 @@ export const rotuloAcao = {
 
 export const ehMotoboy = () => store.user?.perfil === 'motoboy';
 
-/** Motoboy só leva o delivery: "Em preparo" → "Saiu para entrega" → "Finalizado" (igual às regras do Firestore). */
+/** Motoboy só finaliza a entrega que ele pegou pelo QR Code (igual às regras do Firestore). */
 export function podeAvancar(p, prox) {
   if (!ehMotoboy()) return true;
-  return p.tipo === 'delivery' && ((p.status === 'preparo' && prox === 'entrega') || (p.status === 'entrega' && prox === 'entregue'));
+  return p.tipo === 'delivery' && p.motoboyUid === store.user.uid && p.status === 'entrega' && prox === 'entregue';
+}
+
+/**
+ * Motoboy pega a entrega ao escanear o QR: o pedido fica com ele e passa para "Saiu para entrega".
+ * Retorna { ok } ou { erro } com a mensagem para mostrar.
+ */
+export function erroEntrega(p) {
+  if (!p || p.tipo !== 'delivery') return 'Este QR Code não é de um pedido de delivery.';
+  if (p.motoboyUid === store.user.uid) return null;
+  if (p.motoboyUid) return `O pedido ${p.numero} já está com ${p.motoboyNome || 'outro motoboy'}.`;
+  if (p.status === 'novo') return `O pedido ${p.numero} ainda não foi aceito pela loja.`;
+  if (p.status !== 'preparo') return `O pedido ${p.numero} não está disponível para entrega.`;
+  return null;
+}
+export async function pegarEntrega(id) {
+  const p = await db.get('pedidos', id).catch(() => null);
+  const erro = erroEntrega(p);
+  if (erro) return { erro };
+  if (p.motoboyUid === store.user.uid) return { ok: true, numero: p.numero };
+  const historico = [...(p.historico || []), { status: 'entrega', em: Date.now() }];
+  try {
+    await db.update('pedidos', id, { status: 'entrega', historico, motoboyUid: store.user.uid, motoboyNome: store.user.nome || store.user.email });
+  } catch {
+    // Outro motoboy pegou no mesmo instante (as regras recusam a 2ª tentativa)
+    return { erro: `Não foi possível pegar o pedido ${p.numero}. Talvez outro motoboy tenha pegado agora.` };
+  }
+  return { ok: true, numero: p.numero };
 }
 
 export async function mudarStatus(p, status, extra = {}) {
@@ -116,6 +143,8 @@ function imprimirNavegador(p) {
   <tr><td><b>TOTAL</b></td><td><b>${moeda(p.total)}</b></td></tr></table><hr>
   <div>Pagamento: ${esc(pagamentoTexto(p))}</div>
   ${p.obs ? `<hr><div>OBS: ${esc(p.obs)}</div>` : ''}
+  ${p.tipo === 'delivery' && p.id ? `<hr><div class="c"><b>MOTOBOY: ESCANEIE PARA PEGAR A ENTREGA</b><br>
+    <img src="${qrDataURL(urlPegar(p.id), 4)}" alt="" style="width:36mm;image-rendering:pixelated;margin-top:4px"></div>` : ''}
   <hr><div class="c">Obrigado pela preferência!</div>
   <script>window.onload=()=>{window.print();setTimeout(()=>window.close(),300)}<\/script>
   </body></html>`);

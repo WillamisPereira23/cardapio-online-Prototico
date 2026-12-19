@@ -160,13 +160,20 @@ function iniciarPainel(u) {
     renderLojaToggle();
     emitir();
   });
-  db.watch('pedidos', { where: [['criadoEm', '>=', Date.now() - 2 * 86400e3]], orderBy: ['criadoEm', 'desc'] }, l => {
-    store.pedidos = l;
+  const desde = Date.now() - 2 * 86400e3;
+  const motoboy = u.perfil === 'motoboy';
+  // Motoboy: só os pedidos que ele pegou pelo QR (as regras recusam qualquer outra consulta).
+  // Filtra só por motoboyUid (dispensa índice composto); o período e a ordem são aplicados aqui.
+  const consulta = motoboy
+    ? { where: [['motoboyUid', '==', u.uid]] }
+    : { where: [['criadoEm', '>=', desde]], orderBy: ['criadoEm', 'desc'] };
+  db.watch('pedidos', consulta, l => {
+    store.pedidos = motoboy ? l.filter(p => p.criadoEm >= desde).sort((a, b) => b.criadoEm - a.criadoEm) : l;
     verificarNovidades();
     renderMenu();
     emitir();
   });
-  db.watch('mesas', { orderBy: ['numero'] }, l => {
+  if (!motoboy) db.watch('mesas', { orderBy: ['numero'] }, l => {
     for (const m of l) {
       if (m.chamado && mesasAntes[m.id] !== m.chamado && Object.keys(mesasAntes).length) {
         notificar(`Mesa ${m.numero}`, m.chamado === 'conta' ? 'Pediu a conta' : 'Chamou o garçom');

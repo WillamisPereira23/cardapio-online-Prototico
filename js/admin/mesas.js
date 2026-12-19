@@ -3,14 +3,9 @@ import { db } from '../db.js';
 import { store, onStore } from './app.js';
 import { mudarStatus, imprimir, statusBadge } from './acoes.js';
 import { detalhe } from './pedidos.js';
-import { moeda, esc, PAGAMENTOS, tempoDesde, modal, confirmar, toast } from '../utils.js';
+import { moeda, esc, PAGAMENTOS, tempoDesde, modal, confirmar, toast, qrDataURL } from '../utils.js';
 
-export function qrDataURL(texto, cel = 8) {
-  const qr = window.qrcode(0, 'M');
-  qr.addData(texto);
-  qr.make();
-  return qr.createDataURL(cel, 2);
-}
+export { qrDataURL }; // usado em Configurações › Link e QR do cardápio
 export const urlMesa = n => `${location.origin}/?mesa=${encodeURIComponent(n)}`;
 
 const pedidosDaMesa = id => store.pedidos.filter(p => p.tipo === 'mesa' && String(p.mesa) === String(id) && p.status !== 'cancelado' && !p.contaFechada);

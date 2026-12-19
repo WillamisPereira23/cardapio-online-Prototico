@@ -261,3 +261,11 @@ export function mesclarConfig(cfg) {
   out.horarios = { ...p.horarios, ...(cfg.horarios || {}) };
   return out;
 }
+
+/* ---------------- QR Code (usa a biblioteca qrcode-generator carregada no painel) ---------------- */
+export function qrDataURL(texto, cel = 8) {
+  const qr = window.qrcode(0, 'M');
+  qr.addData(texto);
+  qr.make();
+  return qr.createDataURL(cel, 2);
+}

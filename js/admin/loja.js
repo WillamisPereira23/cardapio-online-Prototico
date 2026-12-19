@@ -261,7 +261,7 @@ export function render(el) {
       <label class="campo"><span>E-mail</span><input name="email" type="email" required></label>
       <label class="campo"><span>Senha inicial</span><input name="senha" type="text" minlength="6" required><small>Mínimo 6 caracteres. A pessoa pode trocar em “Esqueci a senha”.</small></label>
       <label class="campo"><span>Perfil</span><select name="perfil"><option value="atendente">Atendente</option><option value="motoboy">Motoboy</option><option value="dono">Dono (acesso total)</option></select></label>
-      <p id="eq-motoboy" hidden style="color:var(--txt2);font-size:14px;margin:4px 0 12px"><i class="ti ti-motorbike"></i> O motoboy só vê os pedidos de delivery e só pode marcar “Saiu para entrega” e “Finalizado”.</p>
+      <p id="eq-motoboy" hidden style="color:var(--txt2);font-size:14px;margin:4px 0 12px"><i class="ti ti-motorbike"></i> O motoboy pega a entrega escaneando o QR Code da comanda. Ele só vê os pedidos que pegou e só pode marcar “Finalizado”.</p>
       <div id="eq-abas"><span class="rotulo">Abas que esta pessoa pode acessar</span>
         ${ABAS_PAINEL.map(([k, n, perfis]) => `<div class="linha-cfg"><strong>${n}</strong><label class="switch"><input type="checkbox" data-aba-perm="${k}" ${perfis.includes('atendente') ? 'checked' : ''}><i></i></label></div>`).join('')}</div>
       <p class="msg-erro" id="eq-erro"></p>
